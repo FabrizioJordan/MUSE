@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "MUSE – Music Remote",
+  "version": "0.2.0",
+  "description": "Sends YouTube and YouTube Music playback information to your local MUSE dashboard.",
+  "permissions": ["tabs"],
+  "host_permissions": ["http://127.0.0.1:8766/*", "http://localhost:8766/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

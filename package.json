@@ -1,0 +1,12 @@
+{
+  "name": "muse-music-remote",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Local music remote for YouTube and YouTube Music",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

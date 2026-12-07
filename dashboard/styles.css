@@ -1,0 +1,91 @@
+:root{color-scheme:dark;--bg:#111318;--panel:#191c24;--text:#f3f4f6;--muted:#9297a5;--accent:#a78bfa;--line:#303440}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+.app{width:min(100%,460px);min-height:100svh;margin:auto;padding:22px 22px 18px;display:flex;flex-direction:column}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:30px}.brand{display:flex;gap:9px;align-items:center;font-weight:800;letter-spacing:.22em}.brand-mark{color:var(--accent);font-size:27px}.status{font-size:12px;color:var(--muted)}.status.online{color:#86efac}
+.pairing{background:var(--panel);padding:20px;border:1px solid var(--line);border-radius:16px;display:grid;gap:10px}.eyebrow,.lyrics-heading{font-size:11px;letter-spacing:.18em;color:var(--muted);font-weight:700}.pairing label{font-size:13px;color:var(--muted)}input[type=password]{width:100%;background:#101218;border:1px solid var(--line);border-radius:10px;padding:13px;color:var(--text);font-size:16px}.primary{border:0;border-radius:10px;background:var(--accent);color:#171321;padding:13px;font-weight:700}.muted{font-size:12px;color:var(--muted);margin:0}
+.player{display:flex;flex-direction:column;align-items:center;gap:22px}.hidden{display:none!important}.art-wrap{width:min(78vw,330px);aspect-ratio:1;position:relative;border-radius:18px;overflow:hidden;background:linear-gradient(145deg,#29223e,#171b29);box-shadow:0 18px 55px #0007}.art-wrap img{width:100%;height:100%;object-fit:cover;display:none}.art-placeholder{position:absolute;inset:0;display:grid;place-items:center;color:#c4b5fd;font-size:100px;font-weight:800;opacity:.7}
+.track{text-align:center;width:100%}.track h1{font-size:22px;line-height:1.2;margin:0 0 7px}.track p{margin:0;color:var(--muted);font-size:14px}
+.progress{width:100%}input[type=range]{width:100%;accent-color:var(--accent)}.time{display:flex;justify-content:space-between;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.controls{display:flex;align-items:center;justify-content:center;gap:28px}.control{border:0;color:var(--text);cursor:pointer}.secondary{background:transparent;font-size:23px}.play{width:58px;height:58px;border-radius:50%;background:var(--accent);color:#171321;font-size:22px}.source{font-size:10px;letter-spacing:.2em;color:var(--muted);margin:-8px 0 0}
+.lyrics{width:100%;border-top:1px solid var(--line);padding-top:20px;text-align:center;min-height:115px}.lyrics-placeholder{color:var(--muted);font-size:14px;margin-top:25px}.notice{min-height:16px;font-size:12px;color:#fca5a5;text-align:center}
+footer{margin-top:auto;padding-top:30px;text-align:center;color:#626775;font-size:10px;letter-spacing:.2em}
+.lyrics {
+  overflow: hidden;
+}
+
+.lyrics-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 24px 8px;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+}
+
+.lyric-line {
+  display: block;
+  width: 100%;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: #777b86;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  cursor: pointer;
+  transition: color 180ms ease, opacity 180ms ease;
+}
+
+.lyric-line.active {
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.lyric-line:active {
+  opacity: 0.65;
+}
+
+.lyrics-placeholder {
+  text-align: center;
+  color: #858995;
+  padding: 20px 8px;
+}
+.lyrics-meta {
+  margin: 10px 0 0;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
+.lyrics-choices {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.lyrics-credits {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.lyrics-credits a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.lyrics-credits a:hover {
+  text-decoration: underline;
+}

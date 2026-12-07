@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111318">
+  <title>MUSE – Music Remote</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">◖</span><span>MUSE</span></div>
+      <span id="connection" class="status">Desconectado</span>
+    </header>
+
+    <section id="pairing" class="pairing">
+      <p class="eyebrow">CONECTAR CON TU PC</p>
+      <label for="token">Clave MUSE</label>
+      <input id="token" type="password" autocomplete="current-password" placeholder="Introduce tu clave">
+      <button id="connectBtn" class="primary">Conectar</button>
+      <p id="pairMessage" class="muted">La clave está en el archivo .env de tu PC.</p>
+    </section>
+
+    <section id="player" class="player hidden">
+      <div class="art-wrap">
+        <img id="artwork" alt="Portada" src="">
+        <div id="artPlaceholder" class="art-placeholder">M</div>
+      </div>
+      <div class="track">
+        <h1 id="title">Esperando música</h1>
+        <p id="artist">Abrí YouTube o YouTube Music en tu PC</p>
+      </div>
+      <div class="progress">
+        <input id="seek" type="range" min="0" max="1000" value="0">
+        <div class="time"><span id="current">0:00</span><span id="duration">0:00</span></div>
+      </div>
+      <div class="controls">
+        <button class="control secondary" data-command="previous" aria-label="Anterior">|◀</button>
+        <button class="control play" data-command="toggle" id="playButton" aria-label="Reproducir o pausar">▶</button>
+        <button class="control secondary" data-command="next" aria-label="Siguiente">▶|</button>
+      </div>
+      <p id="source" class="source">YOUTUBE</p>
+      <section class="lyrics">
+          <div class="lyrics-heading">LETRA</div>
+
+          <p id="lyricsMeta" class="lyrics-meta hidden"></p>
+
+          <select id="lyricsChoices" class="lyrics-choices hidden"
+                  aria-label="Elegir versión de la letra"></select>
+
+          <p id="lyricsStatus" class="lyrics-placeholder">
+            Esperando una canción...
+          </p>
+
+          <div id="lyricsLines" class="lyrics-lines hidden"></div>
+
+          <p id="lyricsCredits" class="lyrics-credits hidden"></p>
+      </section>
+      <p id="notice" class="notice"></p>
+    </section>
+    <footer>MUSE · MUSIC REMOTE</footer>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
