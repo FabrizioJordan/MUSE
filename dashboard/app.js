@@ -11,6 +11,7 @@ let lyricsLines = [];
 let lyricsCache = new Map();
 let activeLyricIndex = -1;
 let lyricsRequestId = 0;
+let lyricsFollowEnabled = false;
 
 function setConnection() {
   const status = $("connection");
@@ -367,22 +368,44 @@ async function fetchJSON(url, timeout = 10000, headers = {}) {
   return response.json();
 }
 
+
 function renderLyricsResult(result, currentTime = 0) {
-  lyricsLines = result.lines || [];
+  const followBtn = $("lyricsFollowBtn");
+
+  // Por defecto, el seguimiento queda desactivado.
+  lyricsFollowEnabled = false;
+
+  if (followBtn) {
+    followBtn.disabled = true;
+    followBtn.setAttribute("aria-pressed", "false");
+    followBtn.textContent = "↗ Seguir letra";
+  }
 
   if (result.message) {
+    lyricsLines = [];
     showLyricsMessage(result.message);
     return;
   }
 
+  let lines = result.lines || [];
+
+  // Convertir TTML recibido desde Unison.
+  if (result.ttmlLyrics) {
+    lines = parseTTML(result.ttmlLyrics);
+  }
+
+  lyricsLines = lines;
+
   setLyricsMeta(result.label || result.provider || "Letras");
 
-  if (result.credits) {
+  if (result.credits?.length) {
     $("lyricsCredits").replaceChildren();
 
     for (const part of result.credits) {
       if (part.text) {
-        $("lyricsCredits").append(document.createTextNode(part.text));
+        $("lyricsCredits").append(
+          document.createTextNode(part.text)
+        );
       } else {
         const link = document.createElement("a");
         link.textContent = part.label;
@@ -398,15 +421,36 @@ function renderLyricsResult(result, currentTime = 0) {
     $("lyricsCredits").classList.add("hidden");
   }
 
-  if (result.lines?.length) {
-    displaySyncedLyrics(result.lines);
+  if (lines.length) {
+    displaySyncedLyrics(lines);
+
+    if (followBtn) {
+      followBtn.disabled = false;
+
+      // Solo activar automáticamente si es una coincidencia exacta.
+      lyricsFollowEnabled = result.matchedBy === "exact";
+
+      followBtn.setAttribute(
+        "aria-pressed",
+        String(lyricsFollowEnabled)
+      );
+
+      followBtn.textContent = lyricsFollowEnabled
+        ? "Ⅱ Pausar seguimiento"
+        : "↗ Seguir letra";
+    }
+
     updateActiveLyric(currentTime);
   } else if (result.plainLyrics) {
     displayPlainLyrics(result.plainLyrics);
+  } else if (result.instrumental) {
+    showLyricsMessage("Esta canción es instrumental.");
   } else {
     showLyricsMessage("La fuente no devolvió letras utilizables.");
   }
 }
+
+
 
 function makeLRCLIBResult(data, title, artist, duration, source) {
   if (!data || data.instrumental) {
@@ -516,9 +560,9 @@ async function searchLRCLIB(title, artist, duration, requestId) {
   return makeLRCLIBResult(best, title, artist, duration, "LRCLIB Search");
 }
 
-async function loadExternalLyrics(provider, state) {
+
+async function loadExternalLyrics(state, onUpdate) {
   const params = new URLSearchParams({
-    provider,
     title: state.title || "",
     artist: state.artist || "",
     duration: String(Math.round(state.duration || 0)),
@@ -528,21 +572,76 @@ async function loadExternalLyrics(provider, state) {
   const token = sessionStorage.getItem("museToken");
 
   const response = await fetch(
-    `/api/lyrics/external?${params}`,
+    `/api/lyrics/search?${params}`,
     {
       headers: {
         "X-MUSE-Token": token
       },
-      signal: AbortSignal.timeout(provider === "unison" ? 14000 : 22000)
+      signal: AbortSignal.timeout(25000)
     }
   );
 
   if (!response.ok) {
-    throw new Error(`${provider} HTTP ${response.status}`);
+    throw new Error(`MUSE Lyrics Wrapper HTTP ${response.status}`);
   }
 
-  return response.json();
+  if (!response.body) {
+    throw new Error("El navegador no permite leer la respuesta progresivamente.");
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  let buffer = "";
+  let latestResult = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+
+    const messages = buffer.split("\n");
+    buffer = messages.pop() || "";
+
+    for (const message of messages) {
+      if (!message.trim()) continue;
+
+      const result = JSON.parse(message);
+
+      if (result.type === "lyrics-update") {
+        latestResult = result.data;
+
+        if (typeof onUpdate === "function") {
+          onUpdate(result.data);
+        }
+      }
+    }
+  }
+
+  buffer += decoder.decode();
+
+  if (buffer.trim()) {
+    const result = JSON.parse(buffer);
+
+    if (result.type === "lyrics-update") {
+      latestResult = result.data;
+
+      if (typeof onUpdate === "function") {
+        onUpdate(result.data);
+      }
+    }
+  }
+
+  return latestResult || {
+    found: false,
+    message: "No encontramos letras en las fuentes disponibles."
+  };
 }
+
+
+
 
 async function loadLyrics(state) {
   const title = (state.title || "").trim();
@@ -575,7 +674,7 @@ async function loadLyrics(state) {
   $("lyricsChoices").classList.add("hidden");
   $("lyricsCredits").classList.add("hidden");
 
-  showLyricsMessage("Buscando letras...");
+  showLyricsMessage("Buscando en varias fuentes...");
 
   if (lyricsCache.has(key)) {
     const cached = lyricsCache.get(key);
@@ -589,165 +688,63 @@ async function loadLyrics(state) {
     return;
   }
 
-  // 1. LRCLIB: coincidencia exacta.
   try {
-    const params = new URLSearchParams({
-      track_name: title,
-      artist_name: artist,
-      duration: String(duration)
-    });
+    const result = await loadExternalLyrics(state, (update) => {
+      if (requestId !== lyricsRequestId) return;
 
-    const exact = await fetchJSON(
-      `https://lrclib.net/api/get?${params}`,
-      10000,
-      { "X-User-Agent": "MUSE-Music-Remote/0.3.0" }
-    );
+      if (!update?.found) return;
 
-    if (requestId !== lyricsRequestId) return;
-
-    if (exact?.instrumental) {
-      const result = { message: "Esta canción es instrumental." };
-      lyricsCache.set(key, result);
-      showLyricsMessage(result.message);
-      return;
-    }
-
-    if (exact?.syncedLyrics || exact?.plainLyrics) {
-      const result = makeLRCLIBResult(
-        exact,
-        title,
-        artist,
-        duration,
-        "LRCLIB"
-      );
-
-      lyricsCache.set(key, result);
-      renderLyricsResult(result, state.currentTime);
-      return;
-    }
-  } catch (error) {
-    console.warn("[MUSE] LRCLIB exacto:", error.message);
-  }
-
-  if (requestId !== lyricsRequestId) return;
-
-  // 2. LRCLIB: búsqueda amplia.
-  showLyricsMessage("Buscando otras versiones en LRCLIB...");
-
-  try {
-    const result = await searchLRCLIB(
-      title,
-      artist,
-      duration,
-      requestId
-    );
-
-    if (requestId !== lyricsRequestId) return;
-
-    if (result) {
-      lyricsCache.set(key, result);
-      renderLyricsResult(result, state.currentTime);
-      return;
-    }
-  } catch (error) {
-    console.warn("[MUSE] LRCLIB Search:", error.message);
-  }
-
-  if (requestId !== lyricsRequestId) return;
-
-  // 3. Unison: letras comunitarias.
-  showLyricsMessage("Probando Unison...");
-
-  try {
-    const response = await loadExternalLyrics("unison", state);
-
-    if (requestId !== lyricsRequestId) return;
-
-    const data = response.data;
-
-    if (response.found && data?.success && data.data?.lyrics) {
-      const track = data.data;
-      let lines = [];
-      let plainLyrics = "";
-
-      if (track.format === "lrc") {
-        lines = parseLRC(track.lyrics);
-      } else if (track.format === "ttml") {
-        lines = parseTTML(track.lyrics);
-      } else if (track.format === "plain") {
-        plainLyrics = track.lyrics;
-      }
-
-      if (lines.length || plainLyrics) {
-        const videoId = track.videoId || getVideoId(state);
-
-        const credits = [
-          { label: "Lyrics from Unison", url: `https://unison.betterlyrics.org/song/${videoId}` }
-        ];
-
-        if (track.submitter?.displayName && track.submitter?.keyId) {
-          credits.push({ text: " · submitted by " });
-          credits.push({
-            label: track.submitter.displayName,
-            url: `https://unison.betterlyrics.org/curator/${track.submitter.keyId}`
-          });
-        }
-
-        const result = {
-          provider: "Unison",
-          label: `UNISON · ${track.format.toUpperCase()} · ${track.syncType || "LETRAS"}`,
-          lines,
-          plainLyrics,
-          credits
+      if (update.instrumental) {
+        const instrumental = {
+          message: "Esta canción es instrumental."
         };
 
-        lyricsCache.set(key, result);
-        renderLyricsResult(result, state.currentTime);
+        lyricsCache.set(key, instrumental);
+        showLyricsMessage(instrumental.message);
         return;
       }
-    }
-  } catch (error) {
-    console.warn("[MUSE] Unison:", error.message);
-  }
 
-  if (requestId !== lyricsRequestId) return;
+      lyricsCache.set(key, update);
+      renderLyricsResult(update, state.currentTime);
 
-  // 4. Lyrics.ovh: letras sin sincronización.
-  showLyricsMessage("Probando Lyrics.ovh...");
-
-  try {
-    const response = await loadExternalLyrics("lyricsovh", state);
+      console.log(
+        `[MUSE][LYRICS] Actualización recibida: ${update.provider} · ${new Date().toLocaleTimeString("es-UY", { hour12: false })}`
+      );
+    });
 
     if (requestId !== lyricsRequestId) return;
 
-    const plainLyrics = response.data?.lyrics;
+    // Si ya recibimos una actualización progresiva,
+    // no necesitamos volver a renderizar el resultado final.
+    if (result?.found) {
+      if (result.instrumental) {
+        const instrumental = {
+          message: "Esta canción es instrumental."
+        };
 
-    if (response.found && typeof plainLyrics === "string" && plainLyrics.trim()) {
-      const result = {
-        provider: "Lyrics.ovh",
-        label: "LYRICS.OVH · LETRA SIN SINCRONIZACIÓN",
-        plainLyrics
-      };
-
-      lyricsCache.set(key, result);
-      renderLyricsResult(result, state.currentTime);
-      return;
+        lyricsCache.set(key, instrumental);
+        showLyricsMessage(instrumental.message);
+      } else {
+        lyricsCache.set(key, result);
+      }
+    } else if (!lyricsCache.has(key)) {
+      showLyricsMessage(
+        result?.message || "No encontramos letras en las fuentes disponibles."
+      );
     }
+
   } catch (error) {
-    console.warn("[MUSE] Lyrics.ovh:", error.message);
+    if (requestId !== lyricsRequestId) return;
+
+    console.error("[MUSE] Lyrics Wrapper:", error);
+
+    showLyricsMessage("No se pudo conectar con el servicio de letras.");
   }
-
-  if (requestId !== lyricsRequestId) return;
-
-  const result = {
-    message: "No encontramos letras en ninguna de las fuentes disponibles."
-  };
-
-  lyricsCache.set(key, result);
-  showLyricsMessage(result.message);
 }
 
+
 function updateActiveLyric(currentTime) {
+  if (!lyricsFollowEnabled) return;
   if (!lyricsLines.length) return;
 
   let low = 0;
@@ -784,6 +781,27 @@ function updateActiveLyric(currentTime) {
   }
 }
 
+
+const lyricsFollowBtn = $("lyricsFollowBtn");
+
+if (lyricsFollowBtn) {
+  lyricsFollowBtn.addEventListener("click", () => {
+    lyricsFollowEnabled = !lyricsFollowEnabled;
+
+    lyricsFollowBtn.setAttribute(
+      "aria-pressed",
+      String(lyricsFollowEnabled)
+    );
+
+    lyricsFollowBtn.textContent = lyricsFollowEnabled
+      ? "Ⅱ Pausar seguimiento"
+      : "↗ Seguir letra";
+
+    if (lyricsFollowEnabled && latestState) {
+      updateActiveLyric(latestState.currentTime);
+    }
+  });
+}
 
 // Conexión
 $("connectBtn").addEventListener("click", connect);

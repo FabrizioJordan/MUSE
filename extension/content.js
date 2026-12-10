@@ -22,9 +22,12 @@ function getMediaState() {
     document.querySelector("video")?.poster ||
     "";
 
+  const videoId = new URL(location.href).searchParams.get("v") || "";
+
   return {
     title: title || "Reproducción de YouTube",
     artist,
+    videoId,
     thumbnail,
     currentTime: Number.isFinite(media.currentTime) ? media.currentTime : 0,
     duration: Number.isFinite(media.duration) ? media.duration : 0,

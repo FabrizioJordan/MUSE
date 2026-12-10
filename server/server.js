@@ -4,6 +4,7 @@ const path = require("path");
 const os = require("os");
 const { WebSocketServer } = require("ws");
 const crypto = require("crypto");
+const { searchLyrics } = require("./lyrics");
 
 const ROOT = path.resolve(__dirname, "..");
 const DASHBOARD = path.join(ROOT, "dashboard");
@@ -65,8 +66,10 @@ async function fetchLyricsProvider(url, timeout = 18000) {
 const server = http.createServer(async (req, res) => {
   const requestUrl = new URL(req.url, "http://localhost");
 
-  // Endpoint interno para consultar proveedores de letras.
-  if (requestUrl.pathname === "/api/lyrics/external") {
+
+
+  // Endpoint unificado para buscar letras mediante MUSE Lyrics Wrapper.
+  if (requestUrl.pathname === "/api/lyrics/search") {
     if (req.method !== "GET") {
       res.writeHead(405);
       return res.end("Method not allowed");
@@ -85,70 +88,71 @@ const server = http.createServer(async (req, res) => {
       return res.end("Unauthorized");
     }
 
-    const provider = requestUrl.searchParams.get("provider");
-    const title = requestUrl.searchParams.get("title") || "";
-    const artist = requestUrl.searchParams.get("artist") || "";
-    const duration = Number(requestUrl.searchParams.get("duration") || 0);
-    const videoId = requestUrl.searchParams.get("videoId") || "";
-
-    if (!["unison", "lyricsovh"].includes(provider)) {
-      res.writeHead(400);
-      return res.end("Invalid provider");
-    }
+    const song = {
+      title: requestUrl.searchParams.get("title") || "",
+      artist: requestUrl.searchParams.get("artist") || "",
+      duration: Number(requestUrl.searchParams.get("duration") || 0),
+      videoId: requestUrl.searchParams.get("videoId") || ""
+    };
 
     if (
-      !Number.isFinite(duration) ||
-      duration < 0 ||
-      duration > 3600 ||
-      (provider === "unison" &&
-        !/^[a-zA-Z0-9_-]{11}$/.test(videoId) &&
-        (!title.trim() || !artist.trim()))
+      !song.title.trim() ||
+      !song.artist.trim() ||
+      !Number.isFinite(song.duration) ||
+      song.duration < 0 ||
+      song.duration > 3600
     ) {
       res.writeHead(400);
       return res.end("Invalid song information");
     }
 
-    try {
-      if (provider === "unison") {
-        url = new URL("https://unison.betterlyrics.org/lyrics");
 
-        if (/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
-          url.searchParams.set("v", videoId);
-        } else {
-          url.searchParams.set("song", title);
-          url.searchParams.set("artist", artist);
 
-          if (duration > 0) {
-            url.searchParams.set("duration", String(duration));
-          }
-        }
-
-        data = await fetchLyricsProvider(url, 12000);
-
-      } else {
-        url = new URL(
-          `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`
-        );
-
-        data = await fetchLyricsProvider(url, 20000);
+    const sendUpdate = (data) => {
+      if (!res.destroyed && !res.writableEnded) {
+        res.write(JSON.stringify({
+          type: "lyrics-update",
+          data
+        }) + "\n");
       }
-    } catch (error) {
-      console.error(
-        `[MUSE] Error consultando ${provider}:`,
-        error.message
-      );
+    };
 
-      res.writeHead(502, {
-        "Content-Type": "application/json; charset=utf-8"
+    try {
+      res.writeHead(200, {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no"
       });
 
-      res.end(JSON.stringify({
-        error: `No se pudo consultar ${provider}.`
-      }));
+      await searchLyrics(song, sendUpdate);
+
+      return res.end();
+    } catch (error) {
+      console.error("[MUSE][WRAPPER] Error general:", error.message);
+
+      if (!res.headersSent) {
+        res.writeHead(500, {
+          "Content-Type": "application/json; charset=utf-8"
+        });
+
+        return res.end(JSON.stringify({
+          found: false,
+          error: "Error interno buscando letras."
+        }));
+      }
+
+      sendUpdate({
+        found: false,
+        message: "Error interno buscando letras."
+      });
+
+      return res.end();
     }
 
-    return;
+
   }
+
+
 
   const pathname = decodeURIComponent(requestUrl.pathname);
   const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");

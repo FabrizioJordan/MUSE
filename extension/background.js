@@ -1,6 +1,6 @@
 // MUSE Chrome extension background service worker.
 // Keep this token identical to MUSE_TOKEN in the server's .env file.
-const MUSE_TOKEN = "jordan2128lulaganador";
+const MUSE_TOKEN = "jordan2821jordan2821";
 const SOCKET_URL = "ws://127.0.0.1:8766";
 let socket;
 let retryDelay = 1000;
